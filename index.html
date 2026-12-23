@@ -1,0 +1,206 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>KEUANGAN AI</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101827;color:#f4f6fa;font-family:Arial,sans-serif;padding:18px}
+header{padding:12px 0 20px}
+h1{margin:0;color:#62d6a5;font-size:25px}
+.sub{color:#aab5c5;font-size:13px}
+.card{background:#1c293b;border:1px solid #34445a;border-radius:15px;padding:17px;margin:13px 0}
+h2{font-size:17px;margin:0 0 13px}
+.balance{font-size:29px;font-weight:bold;margin:10px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.small{font-size:12px;color:#aab5c5}
+.green{color:#62d6a5}.red{color:#ff8585}
+input,select,button{width:100%;padding:13px;margin:6px 0;border-radius:9px;border:1px solid #46566c;background:#111c2b;color:white;font-size:15px}
+button{background:#18865e;border:0;font-weight:bold}
+button.secondary{background:#34445a}
+.item{padding:11px 0;border-bottom:1px solid #34445a;display:flex;justify-content:space-between;gap:8px}
+nav{display:flex;gap:7px;flex-wrap:wrap}
+nav button{width:auto;flex:1;font-size:12px;padding:11px 5px}
+section{display:none}section.active{display:block}
+</style>
+</head>
+<body>
+<header>
+<h1>KEUANGAN AI</h1>
+<div class="sub">Asisten pengelola keuangan pribadi</div>
+</header>
+
+<div class="card">
+<div class="small">SALDO SAAT INI</div>
+<div class="balance" id="balance">Rp0</div>
+<div class="grid">
+<div><div class="small">Pemasukan</div><b class="green" id="income">Rp0</b></div>
+<div><div class="small">Pengeluaran</div><b class="red" id="expense">Rp0</b></div>
+</div>
+</div>
+
+<nav>
+<button onclick="show('home')">Ringkasan</button>
+<button onclick="show('add')">Catat uang</button>
+<button onclick="show('budget')">Anggaran</button>
+<button onclick="show('goal')">Tabungan</button>
+<button onclick="show('assistant')">Asisten</button>
+</nav>
+
+<section id="home" class="active">
+<div class="card">
+<h2>Riwayat transaksi</h2>
+<div id="history" class="small">Belum ada transaksi.</div>
+</div>
+</section>
+
+<section id="add">
+<div class="card">
+<h2>Catat transaksi</h2>
+<select id="type">
+<option value="in">Pemasukan</option>
+<option value="out">Pengeluaran</option>
+</select>
+<input id="amount" type="number" min="1" placeholder="Jumlah rupiah">
+<select id="category">
+<option>Makan</option><option>Transportasi</option>
+<option>Tagihan</option><option>Gaji</option>
+<option>Usaha</option><option>Tabungan</option><option>Lainnya</option>
+</select>
+<input id="note" placeholder="Keterangan transaksi">
+<button onclick="addTransaction()">Simpan transaksi</button>
+</div>
+</section>
+
+<section id="budget">
+<div class="card">
+<h2>Anggaran bulanan</h2>
+<input id="budgetInput" type="number" placeholder="Batas pengeluaran rupiah">
+<button onclick="saveBudget()">Simpan anggaran</button>
+<p id="budgetInfo" class="small"></p>
+</div>
+</section>
+
+<section id="goal">
+<div class="card">
+<h2>Target tabungan</h2>
+<input id="goalName" placeholder="Nama target, misalnya dana darurat">
+<input id="goalAmount" type="number" placeholder="Target rupiah">
+<button onclick="saveGoal()">Simpan target</button>
+<p id="goalInfo" class="small"></p>
+</div>
+</section>
+
+<section id="assistant">
+<div class="card">
+<h2>Asisten keuangan sederhana</h2>
+<p class="small">Saya membantu membaca catatan keuanganmu.</p>
+<button onclick="advice()">Analisis keuangan saya</button>
+<p id="adviceText"></p>
+</div>
+<div class="card">
+<h2>Kalkulator usaha</h2>
+<input id="capital" type="number" placeholder="Modal usaha">
+<input id="sales" type="number" placeholder="Hasil penjualan">
+<button onclick="profit()">Hitung keuntungan</button>
+<p id="profitText"></p>
+</div>
+</section>
+
+<div class="card">
+<h2>Cadangan data</h2>
+<button class="secondary" onclick="backup()">Unduh cadangan JSON</button>
+<button class="secondary" onclick="document.getElementById('restore').click()">Pulihkan cadangan</button>
+<input id="restore" type="file" accept=".json" style="display:none" onchange="restore(event)">
+<button class="secondary" onclick="clearData()">Hapus semua data</button>
+<p class="small">Data tersimpan di browser HP ini. Cadangkan secara berkala.</p>
+</div>
+
+<script>
+const get=(k,d)=>JSON.parse(localStorage.getItem(k)||JSON.stringify(d));
+const set=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+let transactions=get('transactions',[]);
+let budget=get('budget',0);
+let goal=get('goal',null);
+
+function rupiah(n){return new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(n||0)}
+function totals(){
+ let inc=transactions.filter(x=>x.type==='in').reduce((a,x)=>a+x.amount,0);
+ let out=transactions.filter(x=>x.type==='out').reduce((a,x)=>a+x.amount,0);
+ return {inc,out,balance:inc-out};
+}
+function render(){
+ let t=totals();
+ document.getElementById('balance').textContent=rupiah(t.balance);
+ document.getElementById('income').textContent=rupiah(t.inc);
+ document.getElementById('expense').textContent=rupiah(t.out);
+ let h=document.getElementById('history');
+ h.innerHTML=transactions.length?transactions.slice().reverse().map(x=>
+ `<div class="item"><span>${x.note||x.category}<br><small>${x.date} · ${x.category}</small></span><b class="${x.type==='in'?'green':'red'}">${x.type==='in'?'+':'-'}${rupiah(x.amount)}</b></div>`
+ ).join(''):'Belum ada transaksi.';
+ document.getElementById('budgetInfo').textContent=budget?'Anggaran: '+rupiah(budget)+' | Pengeluaran: '+rupiah(t.out)+' | Sisa: '+rupiah(budget-t.out):'Belum ada anggaran.';
+ document.getElementById('goalInfo').textContent=goal?goal.name+' — Target '+rupiah(goal.amount):'Belum ada target tabungan.';
+}
+function show(id){
+ document.querySelectorAll('section').forEach(s=>s.classList.remove('active'));
+ document.getElementById(id).classList.add('active');
+ render();
+}
+function addTransaction(){
+ let amount=Number(document.getElementById('amount').value);
+ if(!amount||amount<1){alert('Masukkan jumlah yang benar.');return}
+ transactions.push({type:document.getElementById('type').value,amount,category:document.getElementById('category').value,note:document.getElementById('note').value,date:new Date().toLocaleDateString('id-ID')});
+ set('transactions',transactions);
+ document.getElementById('amount').value='';
+ document.getElementById('note').value='';
+ render();show('home');
+}
+function saveBudget(){budget=Number(document.getElementById('budgetInput').value)||0;set('budget',budget);render();alert('Anggaran disimpan.')}
+function saveGoal(){
+ let name=document.getElementById('goalName').value;
+ let amount=Number(document.getElementById('goalAmount').value);
+ if(!name||!amount){alert('Isi nama dan target tabungan.');return}
+ goal={name,amount};set('goal',goal);render();alert('Target disimpan.');
+}
+function advice(){
+ let t=totals(),msg='';
+ if(t.balance<0)msg='Pengeluaran lebih besar daripada pemasukan. Kurangi pengeluaran yang tidak mendesak.';
+ else if(t.inc===0)msg='Belum ada pemasukan tercatat. Mulailah mencatat semua uang masuk dan keluar.';
+ else msg='Saldo positif. Catat pengeluaran rutin dan sisihkan uang untuk kebutuhan penting terlebih dahulu.';
+ if(budget&&t.out>budget)msg+=' Pengeluaran sudah melewati anggaran.';
+ document.getElementById('adviceText').textContent=msg+' Saldo: '+rupiah(t.balance);
+}
+function profit(){
+ let c=Number(document.getElementById('capital').value)||0;
+ let s=Number(document.getElementById('sales').value)||0;
+ document.getElementById('profitText').textContent='Keuntungan / kerugian: '+rupiah(s-c);
+}
+function backup(){
+ let data={transactions,budget,goal};
+ let a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+ a.download='cadangan-keuangan-ai.json';a.click();
+ URL.revokeObjectURL(a.href);
+}
+function restore(e){
+ let f=e.target.files[0];if(!f)return;
+ let r=new FileReader();
+ r.onload=()=>{
+ try{let d=JSON.parse(r.result);transactions=d.transactions||[];budget=d.budget||0;goal=d.goal||null;set('transactions',transactions);set('budget',budget);set('goal',goal);render();alert('Cadangan dipulihkan.')}
+ catch(err){alert('File cadangan tidak valid.')}
+ };
+ r.readAsText(f);
+}
+function clearData(){
+ if(confirm('Yakin ingin menghapus seluruh catatan keuangan?')){
+ transactions=[];budget=0;goal=null;
+ localStorage.clear();render();
+ }
+}
+render();
+</script>
+</body>
+</html>
